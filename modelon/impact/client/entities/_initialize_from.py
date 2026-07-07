@@ -3,6 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 
 from modelon.impact.client.entities.external_result import ExternalResult
+from modelon.impact.client.experiment_definition.initialize_from import (
+    LATEST_EXPERIMENT_ID,
+    LatestExperiment,
+)
 
 if TYPE_CHECKING:
     from modelon.impact.client.entities.case import Case
@@ -14,10 +18,13 @@ def resolve_extension_initialize_from(
     workspace_id: str,
     sal: Service,
     modifiers: Dict[str, Any],
-) -> Optional[Union[Case, Experiment]]:
+) -> Optional[Union[Case, Experiment, LatestExperiment]]:
     if "initializeFrom" in modifiers:
         from modelon.impact.client.entities.experiment import Experiment
 
+        if modifiers["initializeFrom"] == LATEST_EXPERIMENT_ID:
+            # Left for Impact to resolve when the experiment runs.
+            return LatestExperiment()
         resp = sal.workspace.experiment_get(workspace_id, modifiers["initializeFrom"])
         return Experiment(workspace_id, resp["id"], sal, resp)
     elif "initializeFromCase" in modifiers:
@@ -34,7 +41,7 @@ def resolve_initialize_from(
     workspace_id: str,
     sal: Service,
     modifiers: Dict[str, Any],
-) -> Optional[Union[Case, Experiment, ExternalResult]]:
+) -> Optional[Union[Case, Experiment, ExternalResult, LatestExperiment]]:
     if "initializeFromExternalResult" in modifiers:
         return ExternalResult(
             result_id=modifiers["initializeFromExternalResult"], service=sal

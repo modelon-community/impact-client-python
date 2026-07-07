@@ -32,16 +32,22 @@ from modelon.impact.client.options import (
     SimulationOptions,
     SolverOptions,
 )
+from modelon.impact.client.sal.exceptions import HTTPError
 
 if TYPE_CHECKING:
     from modelon.impact.client.entities.case import Case
     from modelon.impact.client.entities.experiment import Experiment
     from modelon.impact.client.entities.external_result import ExternalResult
+    from modelon.impact.client.experiment_definition.initialize_from import (
+        LatestExperiment,
+    )
     from modelon.impact.client.operations.base import BaseOperation
     from modelon.impact.client.sal.modeling import ModelingService
     from modelon.impact.client.sal.service import Service
 
-    CaseOrExperimentOrExternalResult = Union[Case, Experiment, ExternalResult]
+    CaseOrExperimentOrExternalResult = Union[
+        Case, Experiment, ExternalResult, LatestExperiment
+    ]
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +254,41 @@ class Model(ModelInterface):
             ModelExecutable.from_operation,
         )
 
+    def _experiment_definition_entry_from_item(
+        self, item: Dict[str, Any]
+    ) -> ExperimentDefinitionEntry:
+        base = item["experiment"]["base"]
+        analysis = base["analysis"]
+        cf_meta = self._sal.custom_function.custom_function_get(
+            self._workspace_id, analysis["type"]
+        )
+        params = {p["name"]: p["value"] for p in analysis.get("parameters", [])}
+        custom_function = _build_custom_function(
+            self._workspace_id, cf_meta, self._sal
+        ).with_parameters(**params)
+        definition = build_experiment_definition(
+            item["experiment"],
+            custom_function,
+            self._workspace_id,
+            self._sal,
+            model=self,
+        )
+        # Experiment definitions are always defined for a model, the API
+        # never returns an FMU based definition here.
+        assert isinstance(definition, SimpleModelicaExperimentDefinition)
+        meta = item["metadata"]
+        return ExperimentDefinitionEntry(
+            id=item["id"],
+            name=meta["name"],
+            model_name=meta["modelName"],
+            project_id=meta["projectId"],
+            created=meta["created"],
+            last_modified=meta["lastModified"],
+            is_default=meta["isDefault"],
+            is_read_only=meta["isReadOnly"],
+            definition=definition,
+        )
+
     @Experimental
     def get_experiment_definitions(
         self,
@@ -259,39 +300,16 @@ class Model(ModelInterface):
         )
         entries = []
         for item in resp["data"]["items"]:
-            base = item["experiment"]["base"]
-            analysis = base["analysis"]
-            cf_meta = self._sal.custom_function.custom_function_get(
-                self._workspace_id, analysis["type"]
-            )
-            params = {p["name"]: p["value"] for p in analysis.get("parameters", [])}
-            custom_function = _build_custom_function(
-                self._workspace_id, cf_meta, self._sal
-            ).with_parameters(**params)
-            definition = build_experiment_definition(
-                item["experiment"],
-                custom_function,
-                self._workspace_id,
-                self._sal,
-                model=self,
-            )
-            # Experiment definitions are always defined for a model, the API
-            # never returns an FMU based definition here.
-            assert isinstance(definition, SimpleModelicaExperimentDefinition)
-            meta = item["metadata"]
-            entries.append(
-                ExperimentDefinitionEntry(
-                    id=item["id"],
-                    name=meta["name"],
-                    model_name=meta["modelName"],
-                    project_id=meta["projectId"],
-                    created=meta["created"],
-                    last_modified=meta["lastModified"],
-                    is_default=meta["isDefault"],
-                    is_read_only=meta["isReadOnly"],
-                    definition=definition,
+            try:
+                entries.append(self._experiment_definition_entry_from_item(item))
+            except HTTPError as err:
+                logger.warning(
+                    "Skipping experiment definition '%s' (id: %s) as it could "
+                    "not be resolved: %s",
+                    item.get("metadata", {}).get("name"),
+                    item.get("id"),
+                    err,
                 )
-            )
         return entries
 
     def new_experiment_definition(
@@ -344,7 +362,7 @@ class Model(ModelInterface):
             simulation_log_level:
                 Simulation log level for this experiment. Default is 'WARNING'.
             initialize_from: Optional entity to initialize from. An instance of
-                Case or Experiment or ExternalResult. Default: None
+                Case, Experiment, ExternalResult or LatestExperiment. Default: None
 
         Example::
 

@@ -21,6 +21,10 @@ from modelon.impact.client.experiment_definition.expansion import (
 from modelon.impact.client.experiment_definition.extension import (
     SimpleExperimentExtension,
 )
+from modelon.impact.client.experiment_definition.initialize_from import (
+    LATEST_EXPERIMENT_ID,
+    LatestExperiment,
+)
 from modelon.impact.client.experiment_definition.interfaces.definition import (
     BaseExperimentDefinition,
 )
@@ -48,7 +52,9 @@ if TYPE_CHECKING:
         SolverOptions,
     )
 
-    CaseOrExperimentOrExternalResult = Union[Case, Experiment, ExternalResult]
+    CaseOrExperimentOrExternalResult = Union[
+        Case, Experiment, ExternalResult, LatestExperiment
+    ]
     RuntimeOptionsOrDict = Union[RuntimeOptions, Dict[str, Any]]
     SimulationOptionsOrDict = Union[SimulationOptions, Dict[str, Any]]
     SolverOptionsOrDict = Union[SolverOptions, Dict[str, Any]]
@@ -92,7 +98,7 @@ class SimpleModelicaExperimentDefinition(BaseExperimentDefinition):
         simulation_log_level: Simulation log level for this experiment.
             Default: 'WARNING'.
         initialize_from: Optional entity to initialize from. An instance of
-            Case or Experiment or ExternalResult. Default: None
+            Case, Experiment, ExternalResult or LatestExperiment. Default: None
 
     Example::
 
@@ -333,7 +339,8 @@ class SimpleModelicaExperimentDefinition(BaseExperimentDefinition):
         """Sets the experiment or case to initialize from for an experiment.
 
         Args:
-            entity: An instance of Case or Experiment or ExternalResult.
+            entity: An instance of Case, Experiment, ExternalResult or
+                LatestExperiment.
 
         Example::
 
@@ -510,7 +517,11 @@ class SimpleModelicaExperimentDefinition(BaseExperimentDefinition):
             exp_dict["experiment"]["base"]["expansion"][
                 "parameters"
             ] = expansion_parameters
-        if isinstance(self.initialize_from, ExperimentInterface):
+        if isinstance(self.initialize_from, LatestExperiment):
+            exp_dict["experiment"]["base"]["modifiers"][
+                "initializeFrom"
+            ] = LATEST_EXPERIMENT_ID
+        elif isinstance(self.initialize_from, ExperimentInterface):
             exp_dict["experiment"]["base"]["modifiers"][
                 "initializeFrom"
             ] = self.initialize_from.id

@@ -20,6 +20,7 @@ from modelon.impact.client.experiment_definition.extension import (
 from modelon.impact.client.experiment_definition.fmu_based import (
     SimpleFMUExperimentDefinition,
 )
+from modelon.impact.client.experiment_definition.initialize_from import LatestExperiment
 from modelon.impact.client.experiment_definition.model_based import (
     SimpleModelicaExperimentDefinition,
 )

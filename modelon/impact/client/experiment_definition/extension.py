@@ -5,6 +5,10 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 
 from modelon.impact.client.entities.interfaces.case import CaseInterface
 from modelon.impact.client.entities.interfaces.experiment import ExperimentInterface
+from modelon.impact.client.experiment_definition.initialize_from import (
+    LATEST_EXPERIMENT_ID,
+    LatestExperiment,
+)
 from modelon.impact.client.experiment_definition.interfaces.extension import (
     BaseExperimentExtension,
 )
@@ -24,7 +28,7 @@ if TYPE_CHECKING:
     from modelon.impact.client.entities.case import Case
     from modelon.impact.client.entities.experiment import Experiment
 
-    CaseOrExperiment = Union[Case, Experiment]
+    CaseOrExperiment = Union[Case, Experiment, LatestExperiment]
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +36,12 @@ logger = logging.getLogger(__name__)
 def _validate_initialize_from(entity: Optional[CaseOrExperiment]) -> None:
     if not entity:
         return
-    if entity and not isinstance(entity, (ExperimentInterface, CaseInterface)):
+    if entity and not isinstance(
+        entity, (ExperimentInterface, CaseInterface, LatestExperiment)
+    ):
         raise TypeError(
-            "It is only supported to specify initialize from either Experiment "
-            "or Case for experiment extensions"
+            "It is only supported to specify initialize from either Experiment, "
+            "Case or LatestExperiment for experiment extensions"
         )
     if isinstance(entity, ExperimentInterface) and len(entity.get_cases()) > 1:
         raise ValueError(
@@ -62,7 +68,7 @@ class SimpleExperimentExtension(BaseExperimentExtension):
         simulation_log_level: Simulation log level for this experiment.
             Default: 'WARNING'.
         initialize_from: Optional entity to initialize from. An instance of
-            Case or Experiment. Default: None
+            Case, Experiment or LatestExperiment. Default: None
 
     Example::
 
@@ -218,7 +224,7 @@ class SimpleExperimentExtension(BaseExperimentExtension):
         """Sets the experiment or case to initialize from for an experiment extension.
 
         Args:
-            entity: An instance of Case or Experiment classes.
+            entity: An instance of Case, Experiment or LatestExperiment.
 
         Example::
 
@@ -289,7 +295,10 @@ class SimpleExperimentExtension(BaseExperimentExtension):
             ext_dict.setdefault("analysis", {})
             ext_dict["analysis"]["simulationLogLevel"] = self._simulation_log_level
 
-        if isinstance(self.initialize_from, ExperimentInterface):
+        if isinstance(self.initialize_from, LatestExperiment):
+            ext_dict.setdefault("modifiers", {})
+            ext_dict["modifiers"]["initializeFrom"] = LATEST_EXPERIMENT_ID
+        elif isinstance(self.initialize_from, ExperimentInterface):
             ext_dict.setdefault("modifiers", {})
             ext_dict["modifiers"]["initializeFrom"] = self.initialize_from.id
         elif isinstance(self.initialize_from, CaseInterface):
