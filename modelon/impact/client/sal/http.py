@@ -98,8 +98,13 @@ class HTTPClient:
     ) -> None:
         RequestJSON(self._context, "PATCH", url, body).execute()
 
-    def delete_json(self, url: str, body: Optional[Dict[str, Any]] = None) -> None:
-        RequestJSON(self._context, "DELETE", url, body).execute()
+    def delete_json(
+        self,
+        url: str,
+        body: Optional[Dict[str, Any]] = None,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        RequestJSON(self._context, "DELETE", url, body, params=params).execute()
 
     def put_json_no_response_body(
         self, url: str, body: Optional[Dict[str, Any]] = None
