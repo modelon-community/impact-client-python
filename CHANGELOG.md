@@ -1,3 +1,11 @@
+# [4.15.0-beta.12](https://github.com/modelon-community/impact-client-python/compare/v4.15.0-beta.11...v4.15.0-beta.12) (2026-12-08)
+
+
+### Features
+
+* create and update experiment definitions through the workspace routes ([6bb32ed](https://github.com/modelon-community/impact-client-python/commit/6bb32edc6863f9f8f9f8bebd2d427c41c2d52752))
+* delete experiment definitions and update their metadata through the workspace routes ([add8c65](https://github.com/modelon-community/impact-client-python/commit/add8c65f215885fc636e289c77e95ee5087ee919))
+
 # [4.15.0-beta.11](https://github.com/modelon-community/impact-client-python/compare/v4.15.0-beta.10...v4.15.0-beta.11) (2026-11-17)
 
 
