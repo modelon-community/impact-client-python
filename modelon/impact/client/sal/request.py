@@ -74,7 +74,7 @@ class Request:
                 )
             elif self.method == "DELETE":
                 resp = self.context.session.delete(
-                    self.url, json=self.body, headers=headers
+                    self.url, json=self.body, headers=headers, params=self.params
                 )
             else:
                 raise NotImplementedError()

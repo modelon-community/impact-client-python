@@ -401,6 +401,38 @@ class WorkspaceService:
         params = {"extends": extends} if extends else {}
         return self._http_client.put_json(url, body=body, params=params)
 
+    def experiment_definition_metadata_update(
+        self,
+        workspace_id: str,
+        model_name: str,
+        experiment_definition_id: str,
+        name: str,
+        is_default: bool = False,
+        extends: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        url = (
+            self._experiment_definitions_uri(workspace_id, model_name)
+            / experiment_definition_id
+            / "metadata"
+        ).resolve()
+        body = {"data": {"name": name, "setAsDefault": is_default}}
+        params = {"extends": extends} if extends else {}
+        return self._http_client.put_json(url, body=body, params=params)
+
+    def experiment_definition_delete(
+        self,
+        workspace_id: str,
+        model_name: str,
+        experiment_definition_id: str,
+        extends: Optional[List[str]] = None,
+    ) -> None:
+        url = (
+            self._experiment_definitions_uri(workspace_id, model_name)
+            / experiment_definition_id
+        ).resolve()
+        params = {"extends": extends} if extends else {}
+        self._http_client.delete_json(url, params=params)
+
     def experiment_definition_template_get(
         self,
         workspace_id: str,
