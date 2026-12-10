@@ -193,7 +193,7 @@ def test_a_stored_definition_with_a_parameter_the_signature_dropped_is_listed():
         service,
     )
 
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     assert entry.id == "expdef-1"
     assert entry.definition.custom_function.parameter_values.as_raw_dict() == {

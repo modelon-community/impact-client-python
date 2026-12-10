@@ -123,7 +123,7 @@ def test_a_created_definition_is_posted_to_the_models_workspace_route(server):
     dynamic = create_custom_function_entity(IDs.WORKSPACE_ID_PRIMARY, IDs.DYNAMIC_CF)
 
     # When a default experiment definition is created for it
-    entry = model.create_default_experiment_definition(
+    entry = model.save_default_experiment_definition(
         dynamic, name="My run", is_default=True
     )
 
@@ -155,10 +155,10 @@ def test_an_updated_definition_is_put_to_its_workspace_route_with_the_extends(
         {"data": definition_item("Renamed run")},
     )
     model = model_in(server, extends=[PARENT_MODEL])
-    [stored] = model.get_experiment_definitions()
+    [stored] = model.get_saved_experiment_definitions()
 
     # When the definition is updated
-    entry = model.update_experiment_definition(
+    entry = model.update_saved_experiment_definition(
         stored.id, stored.definition, name="Renamed run"
     )
 
@@ -187,10 +187,10 @@ def test_an_update_of_a_model_without_extends_sends_no_extends(server):
         {"data": definition_item("My run")},
     )
     model = model_in(server, extends=[])
-    [stored] = model.get_experiment_definitions()
+    [stored] = model.get_saved_experiment_definitions()
 
     # When the definition is updated
-    model.update_experiment_definition(stored.id, stored.definition)
+    model.update_saved_experiment_definition(stored.id, stored.definition)
 
     # Then the update carries no extends query
     update_request = only_request(server, "PUT", f"{DEFINITIONS_PATH}/{DEFINITION_ID}")
@@ -218,7 +218,7 @@ def test_a_metadata_update_is_put_to_the_definitions_metadata_route_with_the_ext
     model = model_in(server, extends=[PARENT_MODEL])
 
     # When the definition is renamed and made the default
-    entry = model.update_experiment_definition_metadata(
+    entry = model.update_saved_experiment_definition_metadata(
         DEFINITION_ID, name="Baseline", is_default=True
     )
 
@@ -236,7 +236,7 @@ def test_a_metadata_update_without_a_name_keeps_the_current_name(server):
     model = model_in(server, extends=[])
 
     # When the definition is made the default without a new name
-    model.update_experiment_definition_metadata(DEFINITION_ID, is_default=True)
+    model.update_saved_experiment_definition_metadata(DEFINITION_ID, is_default=True)
 
     # Then the current name is sent back unchanged
     update_request = only_request(server, "PUT", METADATA_PATH)
@@ -251,7 +251,9 @@ def test_a_metadata_update_of_a_read_only_definition_is_refused(server):
     # When the definition is renamed
     # Then it is refused without a request to change it
     with pytest.raises(ExperimentDefinitionReadOnlyError):
-        model.update_experiment_definition_metadata(DEFINITION_ID, name="Baseline")
+        model.update_saved_experiment_definition_metadata(
+            DEFINITION_ID, name="Baseline"
+        )
     assert requests_to(server, "PUT", METADATA_PATH) == []
 
 
@@ -264,7 +266,7 @@ def test_a_deleted_definition_is_deleted_at_its_workspace_route_with_the_extends
     model = model_in(server, extends=[PARENT_MODEL])
 
     # When the definition is deleted
-    model.delete_experiment_definition(DEFINITION_ID)
+    model.delete_saved_experiment_definition(DEFINITION_ID)
 
     # Then it is deleted at its workspace route along with the extends
     delete_request = only_request(server, "DELETE", DEFINITION_PATH)
@@ -279,5 +281,26 @@ def test_a_delete_of_a_read_only_definition_is_refused(server):
     # When the definition is deleted
     # Then it is refused without a request to delete it
     with pytest.raises(ExperimentDefinitionReadOnlyError):
-        model.delete_experiment_definition(DEFINITION_ID)
+        model.delete_saved_experiment_definition(DEFINITION_ID)
     assert requests_to(server, "DELETE", DEFINITION_PATH) == []
+
+
+def test_listing_through_the_deprecated_name_warns_and_lists_the_saved_definitions(
+    server,
+):
+    # Given
+    with_json_route(
+        server,
+        "GET",
+        DEFINITIONS_PATH,
+        {"data": {"items": [definition_item("My run")]}},
+    )
+    model = model_in(server, extends=[])
+
+    # When
+    with pytest.warns(DeprecationWarning, match="get_saved_experiment_definitions"):
+        [saved] = model.get_experiment_definitions()
+
+    # Then
+    assert saved.id == DEFINITION_ID
+    assert saved.name == "My run"

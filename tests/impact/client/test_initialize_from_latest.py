@@ -85,7 +85,7 @@ def test_a_stored_definition_initialized_from_the_latest_experiment_reads_as_suc
     }
 
     # When
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     # Then
     assert entry.definition.initialize_from == LatestExperiment()
@@ -101,7 +101,7 @@ def test_reading_the_latest_experiment_does_not_look_up_an_experiment(service, m
     }
 
     # When
-    model.get_experiment_definitions()
+    model.get_saved_experiment_definitions()
 
     # Then
     service.workspace.experiment_get.assert_not_called()
@@ -114,7 +114,7 @@ def test_a_stored_latest_experiment_is_sent_back_as_latest(service, model):
     service.workspace.experiment_definitions_get.return_value = {
         "data": {"items": [stored_definition_initialized_from(LATEST)]}
     }
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     # When
     config = entry.definition.to_dict()
@@ -169,7 +169,7 @@ def test_a_stored_extension_initialized_from_the_latest_experiment_is_sent_back(
     service.workspace.experiment_definitions_get.return_value = {
         "data": {"items": [stored]}
     }
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     # When
     config = entry.definition.to_dict()
@@ -191,7 +191,7 @@ def test_a_stored_case_of_the_latest_experiment_reads_as_such(service, model):
     }
 
     # When
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     # Then
     assert entry.definition.initialize_from == LatestExperimentCase(IDs.CASE_ID_PRIMARY)
@@ -211,7 +211,7 @@ def test_reading_a_case_of_the_latest_experiment_does_not_look_up_a_case(
     }
 
     # When
-    model.get_experiment_definitions()
+    model.get_saved_experiment_definitions()
 
     # Then
     service.experiment.case_get.assert_not_called()
@@ -227,7 +227,7 @@ def test_a_stored_case_of_the_latest_experiment_is_sent_back_as_latest(service, 
             ]
         }
     }
-    [entry] = model.get_experiment_definitions()
+    [entry] = model.get_saved_experiment_definitions()
 
     # When
     config = entry.definition.to_dict()

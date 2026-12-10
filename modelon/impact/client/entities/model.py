@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Union
 
@@ -64,8 +65,19 @@ class ExtendsClause:
     class_name: str
 
 
+# In the server and among Impact developers, a saved experiment definition is the
+# "editable" one and the definition this client builds and runs is the "runnable" one.
 @dataclass
-class ExperimentDefinitionEntry:
+class SavedExperimentDefinition:
+    """An experiment definition saved on the server for a model.
+
+    Saved definitions have an ID and a name, belong to a project, and one of a model's
+    saved definitions can be its default. The experiment definition itself is in
+    'definition': pass it to Workspace.execute to run it, or change it and save it back
+    with Model.update_saved_experiment_definition.
+
+    """
+
     id: str
     name: str
     model_name: str
@@ -76,6 +88,8 @@ class ExperimentDefinitionEntry:
     is_read_only: bool
     definition: SimpleModelicaExperimentDefinition
 
+
+ExperimentDefinitionEntry = SavedExperimentDefinition  # For compatibility
 
 CompilationOperations = Union[ModelExecutableOperation, CachedModelExecutableOperation]
 
@@ -292,9 +306,9 @@ class Model(ModelInterface):
             ModelExecutable.from_operation,
         )
 
-    def _experiment_definition_entry_from_item(
+    def _saved_experiment_definition_from_item(
         self, item: Dict[str, Any]
-    ) -> ExperimentDefinitionEntry:
+    ) -> SavedExperimentDefinition:
         base = item["experiment"]["base"]
         analysis = base["analysis"]
         cf_meta = self._sal.custom_function.custom_function_get(
@@ -315,7 +329,7 @@ class Model(ModelInterface):
         # never returns an FMU based definition here.
         assert isinstance(definition, SimpleModelicaExperimentDefinition)
         meta = item["metadata"]
-        return ExperimentDefinitionEntry(
+        return SavedExperimentDefinition(
             id=item["id"],
             name=meta["name"],
             model_name=meta["modelName"],
@@ -328,21 +342,36 @@ class Model(ModelInterface):
         )
 
     @Experimental
-    def get_experiment_definitions(
+    def get_saved_experiment_definitions(
         self,
         extends: Optional[List[str]] = None,
-    ) -> List[ExperimentDefinitionEntry]:
+    ) -> List[SavedExperimentDefinition]:
+        """Returns the experiment definitions saved on the server for this model.
 
+        A saved definition that can't be read, e.g. because its custom function is
+        gone, is left out with a warning.
+
+        Args:
+            extends: The class names this model extends. Definitions saved for those
+                classes are included too, as read-only. Default: None, which includes
+                only the definitions saved for this model.
+
+        Example::
+
+            saved = model.get_saved_experiment_definitions()[0]
+            experiment = workspace.execute(saved.definition).wait()
+
+        """
         resp = self._sal.workspace.experiment_definitions_get(
             self._workspace_id, self._class_name, extends=extends
         )
         entries = []
         for item in resp["data"]["items"]:
             try:
-                entries.append(self._experiment_definition_entry_from_item(item))
+                entries.append(self._saved_experiment_definition_from_item(item))
             except HTTPError as err:
                 logger.warning(
-                    "Skipping experiment definition '%s' (id: %s) as it could "
+                    "Skipping saved experiment definition '%s' (id: %s) as it could "
                     "not be resolved: %s",
                     item.get("metadata", {}).get("name"),
                     item.get("id"),
@@ -351,13 +380,27 @@ class Model(ModelInterface):
         return entries
 
     @Experimental
-    def create_default_experiment_definition(
+    def get_experiment_definitions(
+        self,
+        extends: Optional[List[str]] = None,
+    ) -> List[SavedExperimentDefinition]:
+        """Deprecated, use 'get_saved_experiment_definitions' method."""
+        warnings.warn(
+            "The 'get_experiment_definitions' method is deprecated, use "
+            "'get_saved_experiment_definitions' method instead!",
+            category=DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.get_saved_experiment_definitions(extends=extends)
+
+    @Experimental
+    def save_default_experiment_definition(
         self,
         custom_function: CustomFunction,
         name: Optional[str] = None,
         is_default: bool = False,
-    ) -> ExperimentDefinitionEntry:
-        """Creates and persists a default experiment definition for this model.
+    ) -> SavedExperimentDefinition:
+        """Saves a new experiment definition for this model, filled with defaults.
 
         The definition is populated with default parameter and option values
         resolved from the custom function's signature, with the model's Modelica
@@ -371,9 +414,9 @@ class Model(ModelInterface):
 
         Args:
             custom_function: The custom function to build the definition for.
-            name: Name for the new experiment definition. Default: None, which
+            name: Name for the saved experiment definition. Default: None, which
                 means a placeholder name is used.
-            is_default: Whether to mark this experiment definition as the
+            is_default: Whether to make this saved experiment definition the
                 default for the model. Default: False.
 
         Example::
@@ -381,14 +424,14 @@ class Model(ModelInterface):
             with workspace.new_modeling_session() as session:
                 model = session.get_model("LibA.Model")
                 dynamic = workspace.get_custom_function("dynamic")
-                entry = model.create_default_experiment_definition(
+                saved = model.save_default_experiment_definition(
                     dynamic, name="My experiment"
                 )
-                experiment = workspace.execute(entry.definition).wait()
+                experiment = workspace.execute(saved.definition).wait()
 
         """
         modeling_sal = self._require_modeling_session(
-            "create_default_experiment_definition"
+            "save_default_experiment_definition"
         )
         annotations = modeling_sal().get_experiment_annotations(self._class_name)
         template = self._sal.workspace.experiment_definition_template_get(
@@ -404,52 +447,52 @@ class Model(ModelInterface):
             experiment=template["data"]["experiment"],
             is_default=is_default,
         )
-        return self._experiment_definition_entry_from_item(resp["data"])
+        return self._saved_experiment_definition_from_item(resp["data"])
 
     @Experimental
-    def update_experiment_definition(
+    def update_saved_experiment_definition(
         self,
         experiment_definition_id: str,
         definition: SimpleModelicaExperimentDefinition,
         name: Optional[str] = None,
         is_default: bool = False,
-    ) -> ExperimentDefinitionEntry:
-        """Updates an existing experiment definition for this model.
+    ) -> SavedExperimentDefinition:
+        """Replaces the experiment definition saved under an ID for this model.
 
-        The stored definition is replaced with the given one, including its
-        metadata (name and default flag).
+        The saved definition is replaced with the given one, and so are its name
+        and default flag.
 
         Requires an active modeling session, since a definition inherited from
         a parent class via 'extends' can only be recognized as read-only by
         resolving the model's extends clauses.
 
         Args:
-            experiment_definition_id: The ID of the experiment definition to
-                update, e.g. from get_experiment_definitions().
-            definition: The experiment definition to store.
-            name: New name for the experiment definition. Default: None, which
-                keeps the existing name unchanged.
-            is_default: Whether to mark this experiment definition as the
+            experiment_definition_id: The ID of the saved experiment definition
+                to update, e.g. from get_saved_experiment_definitions().
+            definition: The experiment definition to save under that ID.
+            name: New name for the saved experiment definition. Default: None,
+                which keeps the existing name unchanged.
+            is_default: Whether to make this saved experiment definition the
                 default for the model. Default: False.
 
         Example::
 
             with workspace.new_modeling_session() as session:
                 model = session.get_model("LibA.Model")
-                entry = model.get_experiment_definitions()[0]
-                definition = entry.definition.with_modifiers({'inertia1.J': 2})
-                updated = model.update_experiment_definition(
-                    entry.id, definition, is_default=entry.is_default
+                saved = model.get_saved_experiment_definitions()[0]
+                definition = saved.definition.with_modifiers({'inertia1.J': 2})
+                updated = model.update_saved_experiment_definition(
+                    saved.id, definition, is_default=saved.is_default
                 )
 
         Raises:
-            ExperimentDefinitionReadOnlyError: If the experiment definition is
-                read-only, e.g. because it belongs to a read-only project or is
+            ExperimentDefinitionReadOnlyError: If the saved experiment definition
+                is read-only, e.g. because it belongs to a read-only project or is
                 inherited from a parent class via 'extends'.
 
         """
         extends = self._extends_class_names()
-        metadata = self._writable_experiment_definition_metadata(
+        metadata = self._writable_saved_experiment_definition_metadata(
             experiment_definition_id, extends, "updated"
         )
         resp = self._sal.workspace.experiment_definition_update(
@@ -461,48 +504,48 @@ class Model(ModelInterface):
             is_default=is_default,
             extends=extends,
         )
-        return self._experiment_definition_entry_from_item(resp["data"])
+        return self._saved_experiment_definition_from_item(resp["data"])
 
     @Experimental
-    def update_experiment_definition_metadata(
+    def update_saved_experiment_definition_metadata(
         self,
         experiment_definition_id: str,
         name: Optional[str] = None,
         is_default: bool = False,
-    ) -> ExperimentDefinitionEntry:
-        """Renames an experiment definition of this model or makes it the model's
-        default, keeping its stored experiment unchanged.
+    ) -> SavedExperimentDefinition:
+        """Renames a saved experiment definition of this model or makes it the model's
+        default, keeping the definition itself unchanged.
 
         Requires an active modeling session, since a definition inherited from
         a parent class via 'extends' can only be recognized as read-only by
         resolving the model's extends clauses.
 
         Args:
-            experiment_definition_id: The ID of the experiment definition to
-                update, e.g. from get_experiment_definitions().
-            name: New name for the experiment definition. Default: None, which
-                keeps the existing name unchanged.
-            is_default: True makes this experiment definition the default for
-                the model. False leaves the model's current default unchanged.
+            experiment_definition_id: The ID of the saved experiment definition
+                to update, e.g. from get_saved_experiment_definitions().
+            name: New name for the saved experiment definition. Default: None,
+                which keeps the existing name unchanged.
+            is_default: True makes this saved experiment definition the default
+                for the model. False leaves the model's current default unchanged.
                 Default: False.
 
         Example::
 
             with workspace.new_modeling_session() as session:
                 model = session.get_model("LibA.Model")
-                entry = model.get_experiment_definitions()[0]
-                model.update_experiment_definition_metadata(
-                    entry.id, name="Baseline", is_default=True
+                saved = model.get_saved_experiment_definitions()[0]
+                model.update_saved_experiment_definition_metadata(
+                    saved.id, name="Baseline", is_default=True
                 )
 
         Raises:
-            ExperimentDefinitionReadOnlyError: If the experiment definition is
-                read-only, e.g. because it belongs to a read-only project or is
+            ExperimentDefinitionReadOnlyError: If the saved experiment definition
+                is read-only, e.g. because it belongs to a read-only project or is
                 inherited from a parent class via 'extends'.
 
         """
         extends = self._extends_class_names()
-        metadata = self._writable_experiment_definition_metadata(
+        metadata = self._writable_saved_experiment_definition_metadata(
             experiment_definition_id, extends, "updated"
         )
         resp = self._sal.workspace.experiment_definition_metadata_update(
@@ -513,38 +556,38 @@ class Model(ModelInterface):
             is_default=is_default,
             extends=extends,
         )
-        return self._experiment_definition_entry_from_item(resp["data"])
+        return self._saved_experiment_definition_from_item(resp["data"])
 
     @Experimental
-    def delete_experiment_definition(self, experiment_definition_id: str) -> None:
-        """Deletes an experiment definition of this model.
+    def delete_saved_experiment_definition(self, experiment_definition_id: str) -> None:
+        """Deletes a saved experiment definition of this model.
 
         If the deleted definition was the model's default, the server picks
-        another of the model's definitions as the default.
+        another of the model's saved definitions as the default.
 
         Requires an active modeling session, since a definition inherited from
         a parent class via 'extends' can only be recognized as read-only by
         resolving the model's extends clauses.
 
         Args:
-            experiment_definition_id: The ID of the experiment definition to
-                delete, e.g. from get_experiment_definitions().
+            experiment_definition_id: The ID of the saved experiment definition
+                to delete, e.g. from get_saved_experiment_definitions().
 
         Example::
 
             with workspace.new_modeling_session() as session:
                 model = session.get_model("LibA.Model")
-                entry = model.get_experiment_definitions()[0]
-                model.delete_experiment_definition(entry.id)
+                saved = model.get_saved_experiment_definitions()[0]
+                model.delete_saved_experiment_definition(saved.id)
 
         Raises:
-            ExperimentDefinitionReadOnlyError: If the experiment definition is
-                read-only, e.g. because it belongs to a read-only project or is
+            ExperimentDefinitionReadOnlyError: If the saved experiment definition
+                is read-only, e.g. because it belongs to a read-only project or is
                 inherited from a parent class via 'extends'.
 
         """
         extends = self._extends_class_names()
-        self._writable_experiment_definition_metadata(
+        self._writable_saved_experiment_definition_metadata(
             experiment_definition_id, extends, "deleted"
         )
         self._sal.workspace.experiment_definition_delete(
@@ -557,7 +600,7 @@ class Model(ModelInterface):
     def _extends_class_names(self) -> List[str]:
         return [clause.class_name for clause in self.get_extends_clauses()]
 
-    def _writable_experiment_definition_metadata(
+    def _writable_saved_experiment_definition_metadata(
         self, experiment_definition_id: str, extends: List[str], change: str
     ) -> Optional[Dict[str, Any]]:
         """Returns the raw metadata dict of an experiment definition about to be
@@ -566,18 +609,18 @@ class Model(ModelInterface):
         A definition that can't be found is left for the server to report.
 
         """
-        metadata = self._get_experiment_definition_metadata(
+        metadata = self._get_saved_experiment_definition_metadata(
             experiment_definition_id, extends
         )
         if metadata is not None and metadata["isReadOnly"]:
             raise ExperimentDefinitionReadOnlyError(
-                f"The experiment definition '{experiment_definition_id}' is "
+                f"The saved experiment definition '{experiment_definition_id}' is "
                 f"read-only and cannot be {change}. It belongs to a read-only "
                 "project or is inherited from a parent class via 'extends'."
             )
         return metadata
 
-    def _get_experiment_definition_metadata(
+    def _get_saved_experiment_definition_metadata(
         self, experiment_definition_id: str, extends: List[str]
     ) -> Optional[Dict[str, Any]]:
         """Returns the raw metadata dict for an experiment definition of this model, or
@@ -612,6 +655,9 @@ class Model(ModelInterface):
         initialize_from: Optional[CaseOrExperimentOrExternalResult] = None,
     ) -> SimpleModelicaExperimentDefinition:
         """Returns a new experiment definition using this Model.
+
+        The definition is not saved on the server. To save one for this model, see
+        save_default_experiment_definition and update_saved_experiment_definition.
 
         Args:
             custom_function: The custom function to use for this experiment.
