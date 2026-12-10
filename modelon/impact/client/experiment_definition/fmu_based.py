@@ -18,6 +18,11 @@ from modelon.impact.client.experiment_definition.asserts import (
 from modelon.impact.client.experiment_definition.extension import (
     SimpleExperimentExtension,
 )
+from modelon.impact.client.experiment_definition.initialize_from import (
+    LATEST_EXPERIMENT_ID,
+    LatestExperiment,
+    LatestExperimentCase,
+)
 from modelon.impact.client.experiment_definition.interfaces.definition import (
     BaseExperimentDefinition,
 )
@@ -39,7 +44,9 @@ if TYPE_CHECKING:
     from modelon.impact.client.entities.model_executable import ModelExecutable
     from modelon.impact.client.options import SimulationOptions, SolverOptions
 
-    CaseOrExperimentOrExternalResult = Union[Case, Experiment, ExternalResult]
+    CaseOrExperimentOrExternalResult = Union[
+        Case, Experiment, ExternalResult, LatestExperiment, LatestExperimentCase
+    ]
     SimulationOptionsOrDict = Union[SimulationOptions, Dict[str, Any]]
     SolverOptionsOrDict = Union[SolverOptions, Dict[str, Any]]
 
@@ -69,7 +76,8 @@ class SimpleFMUExperimentDefinition(BaseExperimentDefinition):
         simulation_log_level: Simulation log level for this experiment.
             Default is 'WARNING'.
         initialize_from: Optional entity to initialize from. An instance of
-            Case or Experiment or ExternalResult. Default: None
+            Case, Experiment, ExternalResult, LatestExperiment or
+            LatestExperimentCase. Default: None
 
     Example::
 
@@ -319,7 +327,15 @@ class SimpleFMUExperimentDefinition(BaseExperimentDefinition):
                 "extensions": [ext.to_dict() for ext in self._extensions],
             }
         }
-        if isinstance(self.initialize_from, ExperimentInterface):
+        if isinstance(self.initialize_from, LatestExperiment):
+            exp_dict["experiment"]["base"]["modifiers"][
+                "initializeFrom"
+            ] = LATEST_EXPERIMENT_ID
+        elif isinstance(self.initialize_from, LatestExperimentCase):
+            exp_dict["experiment"]["base"]["modifiers"][
+                "initializeFromCase"
+            ] = self.initialize_from.to_identifier_dict()
+        elif isinstance(self.initialize_from, ExperimentInterface):
             exp_dict["experiment"]["base"]["modifiers"][
                 "initializeFrom"
             ] = self.initialize_from.id
@@ -339,7 +355,8 @@ class SimpleFMUExperimentDefinition(BaseExperimentDefinition):
         """Sets the experiment or case to initialize from for an experiment.
 
         Args:
-            entity: An instance of Case or Experiment or ExternalResult."
+            entity: An instance of Case, Experiment, ExternalResult,
+                LatestExperiment or LatestExperimentCase."
 
         Example::
 

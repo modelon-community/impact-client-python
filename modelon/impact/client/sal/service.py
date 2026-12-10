@@ -2,7 +2,6 @@
 import logging
 from typing import Any, Dict, Optional
 
-from modelon.impact.client.exceptions import FailedToStartModelingServer
 from modelon.impact.client.sal import exceptions
 from modelon.impact.client.sal.context import Context
 from modelon.impact.client.sal.custom_function import CustomFunctionService
@@ -63,6 +62,7 @@ class Service:
         ws_scheme = "ws" if uri.scheme == "http" else "wss"
         self._base_ws_uri = self._base_uri.with_scheme(ws_scheme)
         self._api_key = api_key
+        self._context = context
         self.workspace = WorkspaceService(self._base_uri, self._http_client)
         self.project = ProjectService(self._base_uri, self._http_client)
         self.model_executable = ModelExecutableService(
@@ -87,12 +87,12 @@ class Service:
         return resp.data
 
     def start_modeling_session(self, workspace_id: str) -> ModelingService:
-        ws_client = SyncWebSocketClient(self._base_ws_uri, self._api_key)
-        response = ws_client.get_json_response(
-            "impact/subscribeToWorkspace", workspace_id
+        ws_client = SyncWebSocketClient(
+            self._base_ws_uri, workspace_id, self._api_key, self._context
         )
-        if isinstance(response, dict) and not response.get("created"):
-            raise FailedToStartModelingServer(
-                f"Failed to start modeling session. Cause: {response}"
-            )
+        try:
+            ws_client.get_json_response("impact/ping")
+        except Exception:
+            ws_client.close()
+            raise
         return ModelingService(ws_client)

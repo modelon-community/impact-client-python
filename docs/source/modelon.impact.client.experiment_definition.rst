@@ -44,6 +44,14 @@ modelon.impact.client.experiment\_definition.fmu\_based module
    :undoc-members:
    :show-inheritance:
 
+modelon.impact.client.experiment\_definition.initialize\_from module
+--------------------------------------------------------------------
+
+.. automodule:: modelon.impact.client.experiment_definition.initialize_from
+   :members:
+   :undoc-members:
+   :show-inheritance:
+
 modelon.impact.client.experiment\_definition.model\_based module
 ----------------------------------------------------------------
 
