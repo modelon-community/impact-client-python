@@ -41,13 +41,14 @@ if TYPE_CHECKING:
     from modelon.impact.client.entities.external_result import ExternalResult
     from modelon.impact.client.experiment_definition.initialize_from import (
         LatestExperiment,
+        LatestExperimentCase,
     )
     from modelon.impact.client.operations.base import BaseOperation
     from modelon.impact.client.sal.modeling import ModelingService
     from modelon.impact.client.sal.service import Service
 
     CaseOrExperimentOrExternalResult = Union[
-        Case, Experiment, ExternalResult, LatestExperiment
+        Case, Experiment, ExternalResult, LatestExperiment, LatestExperimentCase
     ]
 
 logger = logging.getLogger(__name__)
@@ -645,7 +646,8 @@ class Model(ModelInterface):
             simulation_log_level:
                 Simulation log level for this experiment. Default is 'WARNING'.
             initialize_from: Optional entity to initialize from. An instance of
-                Case, Experiment, ExternalResult or LatestExperiment. Default: None
+                Case, Experiment, ExternalResult, LatestExperiment or
+                LatestExperimentCase. Default: None
 
         Example::
 

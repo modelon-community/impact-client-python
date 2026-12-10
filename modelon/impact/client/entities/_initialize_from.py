@@ -6,6 +6,7 @@ from modelon.impact.client.entities.external_result import ExternalResult
 from modelon.impact.client.experiment_definition.initialize_from import (
     LATEST_EXPERIMENT_ID,
     LatestExperiment,
+    LatestExperimentCase,
 )
 
 if TYPE_CHECKING:
@@ -18,7 +19,7 @@ def resolve_extension_initialize_from(
     workspace_id: str,
     sal: Service,
     modifiers: Dict[str, Any],
-) -> Optional[Union[Case, Experiment, LatestExperiment]]:
+) -> Optional[Union[Case, Experiment, LatestExperiment, LatestExperimentCase]]:
     if "initializeFrom" in modifiers:
         from modelon.impact.client.entities.experiment import Experiment
 
@@ -32,6 +33,9 @@ def resolve_extension_initialize_from(
 
         exp_id = modifiers["initializeFromCase"]["experimentId"]
         case_id = modifiers["initializeFromCase"]["caseId"]
+        if exp_id == LATEST_EXPERIMENT_ID:
+            # Left for Impact to resolve when the experiment runs.
+            return LatestExperimentCase(case_id)
         case_data = sal.experiment.case_get(workspace_id, exp_id, case_id)
         return Case(case_data["id"], workspace_id, exp_id, sal, case_data)
     return None
@@ -41,7 +45,9 @@ def resolve_initialize_from(
     workspace_id: str,
     sal: Service,
     modifiers: Dict[str, Any],
-) -> Optional[Union[Case, Experiment, ExternalResult, LatestExperiment]]:
+) -> Optional[
+    Union[Case, Experiment, ExternalResult, LatestExperiment, LatestExperimentCase]
+]:
     if "initializeFromExternalResult" in modifiers:
         return ExternalResult(
             result_id=modifiers["initializeFromExternalResult"], service=sal

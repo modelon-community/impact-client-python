@@ -14,7 +14,10 @@ from modelon.impact.client.entities.interfaces.model import ModelInterface
 from modelon.impact.client.entities.interfaces.model_executable import (
     ModelExecutableInterface,
 )
-from modelon.impact.client.experiment_definition.initialize_from import LatestExperiment
+from modelon.impact.client.experiment_definition.initialize_from import (
+    LatestExperiment,
+    LatestExperimentCase,
+)
 from modelon.impact.client.experiment_definition.interfaces.extension import (
     BaseExperimentExtension,
 )
@@ -37,7 +40,7 @@ if TYPE_CHECKING:
     )
 
     CaseOrExperimentOrExternalResult = Union[
-        Case, Experiment, ExternalResult, LatestExperiment
+        Case, Experiment, ExternalResult, LatestExperiment, LatestExperimentCase
     ]
     RuntimeOptionsOrDict = Union[RuntimeOptions, Dict[str, Any]]
     SimulationOptionsOrDict = Union[SimulationOptions, Dict[str, Any]]
@@ -95,11 +98,18 @@ def validate_initialize_from(
 ) -> None:
     if entity and not isinstance(
         entity,
-        (CaseInterface, ExperimentInterface, ExternalResultInterface, LatestExperiment),
+        (
+            CaseInterface,
+            ExperimentInterface,
+            ExternalResultInterface,
+            LatestExperiment,
+            LatestExperimentCase,
+        ),
     ):
         raise TypeError(
             "The entity argument be an instance of "
-            "Case, Experiment, ExternalResult or LatestExperiment!"
+            "Case, Experiment, ExternalResult, LatestExperiment or "
+            "LatestExperimentCase!"
         )
     if isinstance(entity, ExperimentInterface) and len(entity.get_cases()) > 1:
         raise ValueError(
