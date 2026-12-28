@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import logging
 import os
-import tempfile
 import warnings
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 
 from modelon.impact.client import exceptions
 from modelon.impact.client.entities.asserts import assert_successful_operation
+from modelon.impact.client.entities.download_paths import (
+    assert_plain_file_name,
+    new_download_dir,
+)
 from modelon.impact.client.entities.interfaces.model_executable import (
     ModelExecutableInterface,
 )
@@ -55,8 +58,9 @@ class ModelDescription(str):
 
         Args:
             path: The local path to store the downloaded model description.
-                Default: None. If no path is given, model description will
-                be downloaded in a temporary directory.
+                Default: None. If no path is given, the model description is
+                downloaded to a new temporary directory that only the current
+                user can access.
 
         Returns:
             Local path to the model description file.
@@ -69,8 +73,9 @@ class ModelDescription(str):
 
         """
         if path is None:
-            path = os.path.join(tempfile.gettempdir(), "impact-downloads")
-        os.makedirs(path, exist_ok=True)
+            path = new_download_dir()
+        else:
+            os.makedirs(path, exist_ok=True)
         artifact_path = os.path.join(path, "modelDescription.xml")
         with open(artifact_path, mode="w", encoding="utf-8") as f:
             f.write(self)
@@ -420,7 +425,8 @@ class ModelExecutable(ModelExecutableInterface):
 
         Args:
             path: The local path to store the downloaded FMU. Default: None.
-                If no path is given, FMU will be downloaded in a temporary directory.
+                If no path is given, the FMU is downloaded to a new temporary
+                directory that only the current user can access.
 
         Returns:
             Local path to the downloaded FMU.
@@ -428,6 +434,7 @@ class ModelExecutable(ModelExecutableInterface):
         Raises:
             OperationNotCompleteError if compilation process is in progress.
             OperationFailureError if compilation process has failed or was cancelled.
+            UnsafeFileNameError if the FMU id from the server contains a folder.
 
         Example::
 
@@ -439,10 +446,13 @@ class ModelExecutable(ModelExecutableInterface):
         """
         assert_successful_operation(self.is_successful(), "Compilation")
         data = self._sal.workspace.fmu_download(self._workspace_id, self._fmu_id)
+        fmu_file_name = self._fmu_id + ".fmu"
+        assert_plain_file_name(fmu_file_name)
         if path is None:
-            path = os.path.join(tempfile.gettempdir(), "impact-downloads")
-        os.makedirs(path, exist_ok=True)
-        fmu_path = os.path.join(path, self._fmu_id + ".fmu")
+            path = new_download_dir()
+        else:
+            os.makedirs(path, exist_ok=True)
+        fmu_path = os.path.join(path, fmu_file_name)
         with open(fmu_path, "wb") as f:
             f.write(data)
         return fmu_path

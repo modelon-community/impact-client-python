@@ -117,5 +117,9 @@ class InsecureCredentialsFileError(Error):
     pass
 
 
+class UnsafeFileNameError(Error):
+    pass
+
+
 class FailedToStartModelingServer(Error):
     pass

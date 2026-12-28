@@ -1,4 +1,5 @@
 import os
+import stat
 import tempfile
 from xml.etree import ElementTree
 
@@ -6,6 +7,7 @@ import pytest
 
 from modelon.impact.client import exceptions
 from modelon.impact.client.entities.model_executable import (
+    ModelDescription,
     ModelExecutable,
     ModelExecutableStatus,
 )
@@ -122,6 +124,20 @@ class TestModelExecutable:
             "dynamic_diagnostics": False,
         }
 
+    def test_model_description_download_without_path_uses_a_new_folder_each_time(
+        self,
+    ):
+        # Given
+        model_description = ModelDescription("<fmiModelDescription/>")
+
+        # When
+        first = model_description.download()
+        second = model_description.download()
+
+        # Then
+        assert os.path.dirname(first) != os.path.dirname(second)
+        assert os.path.basename(first) == "modelDescription.xml"
+
     @pytest.mark.vcr()
     def test_download_fmu(self, client_helper: ClientHelper):
         fmu = client_helper.compile_fmu()
@@ -145,9 +161,11 @@ class TestModelExecutable:
     def test_download_fmu_no_path(self, client_helper: ClientHelper):
         fmu = client_helper.compile_fmu()
         assert isinstance(fmu, ModelExecutable)
-        t = os.path.join(tempfile.gettempdir(), "impact-downloads", fmu.id + ".fmu")
         resp = fmu.download()
-        assert resp == t
+        assert os.path.basename(resp) == fmu.id + ".fmu"
+        if os.name == "posix":
+            folder_mode = os.stat(os.path.dirname(resp)).st_mode
+            assert stat.S_IMODE(folder_mode) == 0o700
 
     @pytest.mark.vcr()
     def test_can_be_put_uniquely_in_set(self, fmu):

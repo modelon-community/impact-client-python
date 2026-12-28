@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import os
-import tempfile
 from typing import Any, Optional, Text, Union
 
+from modelon.impact.client.entities.download_paths import (
+    assert_plain_file_name,
+    new_download_dir,
+)
 from modelon.impact.client.entities.file_uri import CustomArtifactURI
 from modelon.impact.client.entities.interfaces.custom_artifact import (
     CustomArtifactInterface,
@@ -53,11 +56,17 @@ class CustomArtifact(CustomArtifactInterface):
 
         Args:
             path: The local path to the directory to store the downloaded custom
-                artifact. Default: None. If no path is given, custom artifact
-                will be downloaded in a temporary directory.
+                artifact. Default: None. If no path is given, the custom artifact
+                is downloaded to a new temporary directory that only the current
+                user can access.
 
         Returns:
             path: Local path to the downloaded custom artifact.
+
+        Raises:
+            UnsafeFileNameError if the artifact's file name contains a folder,
+            such as '../name' or an absolute path. Use get_data() to fetch the
+            artifact and save it under a name of your own.
 
         Example::
 
@@ -65,12 +74,14 @@ class CustomArtifact(CustomArtifactInterface):
             artifact_path = artifact.download('/home/Downloads')
 
         """
+        assert_plain_file_name(self.download_as)
         artifact, _ = self._exp_sal.case_artifact_get(
             self._workspace_id, self._exp_id, self._case_id, self.id
         )
         if path is None:
-            path = os.path.join(tempfile.gettempdir(), "impact-downloads")
-        os.makedirs(path, exist_ok=True)
+            path = new_download_dir()
+        else:
+            os.makedirs(path, exist_ok=True)
         artifact_path = os.path.join(path, self.download_as)
         with open(artifact_path, mode="wb") as f:
             f.write(artifact)
@@ -86,7 +97,7 @@ class CustomArtifact(CustomArtifactInterface):
 
             artifact = case.get_artifact("ABCD")
             data = artifact.get_data() # may raise exception on communication error
-            with open(artifact.download_as, "wb") as f:
+            with open("artifact.mat", "wb") as f:
                 f.write(data)
 
         """
