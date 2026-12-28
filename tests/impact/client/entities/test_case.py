@@ -1,4 +1,5 @@
 import os
+import stat
 import tempfile
 from datetime import datetime
 from unittest.mock import MagicMock
@@ -15,6 +16,19 @@ from tests.impact.client.helpers import (
     create_case_entity,
     create_external_result_entity,
 )
+
+ESCAPED_FILE_NAME = "escaped.mat"
+OWNER_ONLY_MODE = 0o700
+
+
+def _artifact_named(experiment, server_file_name):
+    experiment.service.experiment.case_artifacts_meta_get.return_value = {
+        "data": {
+            "items": [{"id": IDs.CUSTOM_ARTIFACT_ID, "downloadAs": server_file_name}]
+        }
+    }
+    case = experiment.entity.get_case(IDs.CASE_ID_PRIMARY)
+    return case.get_artifact(IDs.CUSTOM_ARTIFACT_ID)
 
 
 class TestCase:
@@ -302,6 +316,69 @@ class TestCase:
         assert resp == t
         artifact_stream = artifact.get_data()
         assert artifact_stream == b"\x00\x00\x00\x00"
+
+    @pytest.mark.parametrize(
+        "server_file_name",
+        [
+            "../" + ESCAPED_FILE_NAME,
+            "..\\" + ESCAPED_FILE_NAME,
+            "sub/" + ESCAPED_FILE_NAME,
+            "",
+            ".",
+            "..",
+        ],
+    )
+    def test_download_refuses_artifact_name_with_a_folder(
+        self, experiment, tmp_path, server_file_name
+    ):
+        # Given
+        download_dir = tmp_path / "downloads"
+        artifact = _artifact_named(experiment, server_file_name)
+
+        # When
+        with pytest.raises(exceptions.UnsafeFileNameError):
+            artifact.download(str(download_dir))
+
+        # Then
+        assert not (tmp_path / ESCAPED_FILE_NAME).exists()
+
+    def test_download_refuses_absolute_artifact_name(self, experiment, tmp_path):
+        # Given
+        target = tmp_path / ESCAPED_FILE_NAME
+        artifact = _artifact_named(experiment, str(target))
+
+        # When
+        with pytest.raises(exceptions.UnsafeFileNameError):
+            artifact.download(str(tmp_path / "downloads"))
+
+        # Then
+        assert not target.exists()
+
+    def test_download_without_path_uses_a_new_folder_each_time(self, experiment):
+        # Given
+        artifact = _artifact_named(experiment, IDs.RESULT_MAT)
+
+        # When
+        first = artifact.download()
+        second = artifact.download()
+
+        # Then
+        assert os.path.dirname(first) != os.path.dirname(second)
+        assert os.path.basename(first) == IDs.RESULT_MAT
+
+    @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+    def test_download_without_path_uses_a_folder_only_the_owner_can_access(
+        self, experiment
+    ):
+        # Given
+        artifact = _artifact_named(experiment, IDs.RESULT_MAT)
+
+        # When
+        artifact_path = artifact.download()
+
+        # Then
+        folder_mode = os.stat(os.path.dirname(artifact_path)).st_mode
+        assert stat.S_IMODE(folder_mode) == OWNER_ONLY_MODE
 
     @pytest.mark.vcr()
     def test_get_csv_result(self, client_helper: ClientHelper):
